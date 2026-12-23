@@ -26,6 +26,8 @@ This module was tested with Python 2.6.6 and AR.Drone vanilla firmware 1.5.1.
 """
 
 
+from __future__ import print_function
+
 import socket
 import struct
 import sys
@@ -318,7 +320,10 @@ def at(command, seq, params):
             param_str += ',"'+p+'"'
     msg = "AT*%s=%i%s\r" % (command, seq, param_str)
     sock = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
-    sock.sendto(msg, ("192.168.1.1", ARDRONE_COMMAND_PORT))
+    try:
+        sock.sendto(msg.encode("ascii"), ("192.168.1.1", ARDRONE_COMMAND_PORT))
+    finally:
+        sock.close()
 
 def f2i(f):
     """Interpret IEEE-754 floating-point value as signed integer.
@@ -383,7 +388,7 @@ def decode_navdata(packet):
             offset += struct.calcsize("c")
         # navdata_tag_t in navdata-common.h
         if id_nr == 0:
-            values = struct.unpack_from("IIfffIfffI", "".join(values))
+            values = struct.unpack_from("IIfffIfffI", b"".join(values))
             values = dict(zip(['ctrl_state', 'battery', 'theta', 'phi', 'psi', 'altitude', 'vx', 'vy', 'vz', 'num_frames'], values))
             # convert the millidegrees into degrees and round to int, as they
             # are not so precise anyways
@@ -417,7 +422,7 @@ if __name__ == "__main__":
             try:
                 c = sys.stdin.read(1)
                 c = c.lower()
-                print "Got character", c
+                print("Got character", c)
                 if c == 'a':
                     drone.move_left()
                 if c == 'd':

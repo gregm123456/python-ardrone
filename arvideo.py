@@ -30,6 +30,8 @@ development machine the speed up is from 2FPS w/o psyco to > 20 FPS w/ psyco.
 """
 
 
+from __future__ import print_function
+
 import array
 import cProfile
 import datetime
@@ -39,7 +41,7 @@ import sys
 try:
     import psyco
 except ImportError:
-    print "Please install psyco for better video decoding performance."
+    pass
 
 
 # from zig-zag back to normal
@@ -155,7 +157,7 @@ MB_TO_GOB_MAP = array.array('B',
      216, 217, 218, 219, 220, 221, 222, 223,
      232, 233, 234, 235, 236, 237, 238, 239,
      248, 249, 250, 251, 252, 253, 254, 255])
-MB_ROW_MAP = array.array('B', [i / 16 for i in MB_TO_GOB_MAP])
+MB_ROW_MAP = array.array('B', [i // 16 for i in MB_TO_GOB_MAP])
 MB_COL_MAP = array.array('B', [i % 16 for i in MB_TO_GOB_MAP])
 
 # An array of zeros. It is much faster to take the zeros from here than to
@@ -448,9 +450,9 @@ def get_mb(bitreader, picture, width, offset):
             # re-order the pixels
             row = MB_ROW_MAP[i]
             col = MB_COL_MAP[i]
-            picture[offset + row*width + col] = ''.join((chr(r), chr(g), chr(b)))
+            picture[offset + row*width + col] = struct.pack('BBB', r, g, b)
     else:
-        print "mbc was not zero"
+        print("mbc was not zero")
 
 
 def get_block(bitreader, has_coeff):
@@ -502,15 +504,15 @@ def get_gob(bitreader, picture, slicenr, width):
         bitreader.align()
         gobsc = bitreader.read(22)
         if gobsc == 0b0000000000000000111111:
-            print "weeeee"
+            print("weeeee")
             return False
         elif (not (gobsc & 0b0000000000000000100000) or
              (gobsc & 0b1111111111111111000000)):
-            print "Got wrong GOBSC, aborting.", bin(gobsc)
+            print("Got wrong GOBSC, aborting.", bin(gobsc))
             return False
         _ = bitreader.read(5)
     offset = slicenr*16*width
-    for i in range(width / 16):
+    for i in range(width // 16):
         get_mb(bitreader, picture, width, offset+16*i)
 
 
@@ -522,16 +524,15 @@ def read_picture(data):
     bitreader = BitReader(data)
     t = datetime.datetime.now()
     width, height = get_pheader(bitreader)
-    slices = height / 16
-    blocks = width / 16
-    image = [0 for i in range(width*height)]
+    slices = height // 16
+    image = [b'\0\0\0' for i in range(width*height)]
     for i in range(0, slices):
         get_gob(bitreader, image, i, width)
     bitreader.align()
     eos = bitreader.read(22)
     assert(eos == 0b0000000000000000111111)
     t2 = datetime.datetime.now()
-    return width, height, ''.join(image), (t2 - t).microseconds / 1000000.
+    return width, height, b''.join(image), (t2 - t).microseconds / 1000000.
 
 
 try:
@@ -542,24 +543,24 @@ try:
     psyco.bind(inverse_dct)
     psyco.bind(read_picture)
 except NameError:
-    print "Unable to bind video decoding methods with psyco. Proceeding anyways, but video decoding will be slow!"
+    pass
 
 
 def main():
-    fh = open('framewireshark.raw', 'r')
+    fh = open('framewireshark.raw', 'rb')
     #fh = open('videoframe.raw', 'r')
     data = fh.read()
     fh.close()
     runs = 20
     t = 0
     for i in range(runs):
-        print '.',
+        print('.', end=' ')
         width, height, image, ti = read_picture(data)
         #show_image(image, width, height)
         t += ti
-    print
-    print 'avg time:\t', t / runs, 'sec'
-    print 'avg fps:\t', 1 / (t / runs), 'fps'
+    print()
+    print('avg time:\t', t / runs, 'sec')
+    print('avg fps:\t', 1 / (t / runs), 'fps')
     if 'image' in sys.argv:
         import pygame
         pygame.init()
@@ -568,7 +569,10 @@ def main():
         surface = pygame.image.fromstring(image, (width, height), 'RGB')
         screen.blit(surface, (0, 0))
         pygame.display.flip()
-        raw_input()
+        if sys.version_info[0] < 3:
+            raw_input()
+        else:
+            input()
 
 
 if __name__ == '__main__':

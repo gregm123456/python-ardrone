@@ -20,6 +20,58 @@ Getting Started:
 The drone's property `image` contains always the latest image from the camera.
 The drone's property `navdata` contains always the latest navdata.
 
+Bench viewer for AR.Drone 1.0:
+-----------------------------
+
+For a grounded drone, `bench_drone.py` uses Python 3 and the repository's
+navdata and original AR.Drone 1.0 video decoder. It sends configuration,
+video-selection and watchdog commands, but has **no flight or motor controls**.
+It reports battery, orientation, altitude, velocity and motor/emergency flags.
+The original pure-Python video decoder can be slow.
+
+1. Remove the propellers, place the drone securely on a bench, and power it on.
+2. Join its open Wi-Fi network (for example `ardrone_227807`) in macOS Wi-Fi
+   settings. This will normally disconnect your computer from the internet.
+   The network is unencrypted; other nearby devices may be able to connect.
+3. In a terminal in this repository, run:
+
+       python3 bench_drone.py
+
+   A Tk window displays the front camera and telemetry prints in the terminal.
+   Use `python3 bench_drone.py --camera bottom` for the downward camera, or
+   `python3 bench_drone.py --no-video` for telemetry without Tk. Close the
+   window or press Ctrl-C to stop. If Tk is missing, use a Python installation
+   that includes Tk, or use `--no-video`.
+   Camera selection is requested at startup; the drone must acknowledge its
+   configuration before the camera setting is sent. The stream may briefly
+   show the previous camera while switching.
+
+The viewer assumes the drone's usual address, `192.168.1.1`. If no telemetry
+arrives, check Wi-Fi association and that the drone has finished booting.
+Camera selection and video depend on the drone's firmware and camera hardware.
+This project was originally tested with firmware 1.5.1; the viewer has not been
+verified on every firmware version. A failed motor can be reported in telemetry;
+do not attempt flight with it. The library's `at_pwm` motor function is a stub
+and cannot control individual motors.
+
+Motor test for AR.Drone 1.0:
+----------------------------
+
+`python3 motor_test.py` requests takeoff for two seconds, then sends landing
+commands for three seconds. **The drone can take off and fly.** Use a clear
+area, keep people and hands away, and do not restrain the drone. Connect to
+its Wi-Fi, place it level, and type `TAKEOFF` at the confirmation prompt.
+Press Ctrl-C to request landing early. Keep the drone in sight: landing is not
+confirmed and a lost connection can prevent commands from reaching it.
+
+The script requires telemetry and refuses to start if the drone reports an
+emergency, motor fault, low battery, excessive tilt, or that it is already
+flying. It does not clear emergency states or override motor safety checks.
+The firmware may decline takeoff, so sending commands does not prove that the
+motors turned. Do not run this alongside the bench viewer or another controller.
+Invalid telemetry packets are reported and ignored; if valid telemetry does not
+arrive, the script times out rather than taking off.
+
 
 Demo:
 -----
