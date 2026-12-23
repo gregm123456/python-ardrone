@@ -53,6 +53,51 @@ def blank_frame():
 
 
 class BenchDroneTest(unittest.TestCase):
+    def test_video_scales_to_fit_without_distortion(self):
+        image = b"".join(bytes((x, y, 0)) for y in range(2) for x in range(3))
+        width, height, scaled = bench_drone.scale_frame(3, 2, image, 8, 8)
+        self.assertEqual((width, height), (8, 5))
+        self.assertEqual(scaled[:24], b"".join(
+            bytes((x, 0, 0)) for x in (0, 0, 0, 1, 1, 1, 2, 2)))
+        self.assertEqual(scaled[-24:], b"".join(
+            bytes((x, 1, 0)) for x in (0, 0, 0, 1, 1, 1, 2, 2)))
+        width, height, scaled = bench_drone.scale_frame(3, 2, image, 2, 2)
+        self.assertEqual((width, height, scaled), (2, 1, b"\0\0\0\1\0\0"))
+
+    def test_video_redraws_last_frame_on_resize(self):
+        tk = mock.Mock()
+        label = mock.Mock()
+        display = bench_drone.VideoDisplay(tk, label)
+        display.show_frame(2, 1, b"\xff\0\0\0\xff\0")
+        display.resize(mock.Mock(width=5, height=5))
+        photo = tk.PhotoImage.call_args
+        self.assertEqual(photo.kwargs["data"], b"P6\n5 2\n255\n" +
+                         (b"\xff\0\0" * 3 + b"\0\xff\0" * 2) * 2)
+        label.configure.assert_called_with(image=tk.PhotoImage.return_value, text="")
+        self.assertIs(label.image, tk.PhotoImage.return_value)
+
+    def test_video_window_displays_decoded_frames(self):
+        nav = mock.MagicMock()
+        video = mock.MagicMock()
+        nav.__enter__.return_value = nav
+        video.__enter__.return_value = video
+        tk = mock.MagicMock()
+        frame = (2, 1, b"\xff\0\0\0\xff\0", None)
+        with (mock.patch("sys.argv", ["bench_drone.py"]),
+              mock.patch.dict("sys.modules", {"tkinter": tk}),
+              mock.patch.object(bench_drone, "stream_socket", side_effect=[nav, video]),
+              mock.patch.object(bench_drone, "latest_packet", return_value=b"frame"),
+              mock.patch.object(bench_drone.arvideo, "read_picture", return_value=frame),
+              mock.patch.object(bench_drone.select, "select",
+                                side_effect=[([video], [], []), KeyboardInterrupt]),
+              mock.patch.object(libardrone, "at"),
+              contextlib.redirect_stdout(io.StringIO())):
+            self.assertEqual(bench_drone.main(), 0)
+        tk.Label.return_value.bind.assert_called_once()
+        self.assertTrue(tk.PhotoImage.call_args.kwargs["data"].startswith(b"P6\n320 160\n"))
+        tk.Label.return_value.configure.assert_called_with(
+            image=tk.PhotoImage.return_value, text="")
+
     def test_navdata_and_invalid_header(self):
         data = bench_drone.read_navdata(demo_packet())
         self.assertEqual(data[0]["battery"], 75)

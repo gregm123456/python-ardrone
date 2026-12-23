@@ -38,6 +38,7 @@ The original pure-Python video decoder can be slow.
        python3 bench_drone.py
 
    A Tk window displays the front camera and telemetry prints in the terminal.
+   Resize the window to scale the video while preserving its aspect ratio.
    Use `python3 bench_drone.py --camera bottom` for the downward camera, or
    `python3 bench_drone.py --no-video` for telemetry without Tk. Close the
    window or press Ctrl-C to stop. If Tk is missing, use a Python installation

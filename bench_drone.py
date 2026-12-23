@@ -18,6 +18,63 @@ TRIGGER = b"\x01\x00\x00\x00"
 NAVDATA_MAGIC = 0x55667788
 
 
+def scale_frame(width, height, image, available_width, available_height):
+    if available_width * height <= available_height * width:
+        scaled_width = max(1, available_width)
+        scaled_height = max(1, height * scaled_width // width)
+    else:
+        scaled_height = max(1, available_height)
+        scaled_width = max(1, width * scaled_height // height)
+
+    if (scaled_width, scaled_height) == (width, height):
+        return width, height, image
+
+    runs = []
+    for x in range(width):
+        start = (x * scaled_width + width - 1) // width
+        end = ((x + 1) * scaled_width + width - 1) // width
+        if end > start:
+            runs.append((x * 3, end - start))
+
+    rows = []
+    last_source_y = -1
+    for y in range(scaled_height):
+        source_y = y * height // scaled_height
+        if source_y != last_source_y:
+            offset = source_y * width * 3
+            row = b"".join(image[offset + x:offset + x + 3] * count
+                           for x, count in runs)
+            last_source_y = source_y
+        rows.append(row)
+    return scaled_width, scaled_height, b"".join(rows)
+
+
+class VideoDisplay:
+    def __init__(self, tk, label):
+        self.tk = tk
+        self.label = label
+        self.width = 320
+        self.height = 240
+        self.frame = None
+        label.bind("<Configure>", self.resize)
+
+    def resize(self, event):
+        self.width, self.height = event.width, event.height
+        if self.frame is not None:
+            self.redraw()
+
+    def show_frame(self, width, height, image):
+        self.frame = (width, height, image)
+        self.redraw()
+
+    def redraw(self):
+        width, height, image = scale_frame(*self.frame, self.width, self.height)
+        ppm = b"P6\n%d %d\n255\n" % (width, height) + image
+        photo = self.tk.PhotoImage(data=ppm, format="PPM")
+        self.label.configure(image=photo, text="")
+        self.label.image = photo
+
+
 class Configuration:
     def __init__(self, send, camera, now):
         self.send = send
@@ -106,7 +163,7 @@ def main():
     args = parser.parse_args()
 
     root = None
-    label = None
+    display = None
     if not args.no_video:
         try:
             import tkinter as tk
@@ -116,8 +173,12 @@ def main():
         try:
             root = tk.Tk()
             root.title("AR.Drone 1.0 - " + args.camera + " camera")
-            label = tk.Label(root, text="Waiting for video...")
-            label.pack()
+            root.geometry("320x240")
+            root.pack_propagate(False)
+            label = tk.Label(root, text="Waiting for video...", borderwidth=0,
+                             highlightthickness=0, padx=0, pady=0)
+            label.pack(fill="both", expand=True)
+            display = VideoDisplay(tk, label)
         except tk.TclError as exc:
             print("Cannot open video window: %s. Try --no-video." % exc, file=sys.stderr)
             return 1
@@ -184,10 +245,7 @@ def main():
                     if packet is not None:
                         try:
                             width, height, image, _ = arvideo.read_picture(packet)
-                            ppm = b"P6\n%d %d\n255\n" % (width, height) + image
-                            photo = tk.PhotoImage(data=ppm, format="PPM")
-                            label.configure(image=photo, text="")
-                            label.image = photo
+                            display.show_frame(width, height, image)
                             last_video = time.monotonic()
                         except (AssertionError, IndexError, struct.error, tk.TclError) as exc:
                             print("Could not decode video frame: %s" % exc, file=sys.stderr)
